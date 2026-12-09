@@ -38,7 +38,6 @@ const playlistEmptyEl = document.getElementById("playlist-empty");
 const playlistBadge = document.getElementById("playlist-badge");
 const playlistClear = document.getElementById("playlist-clear");
 const autoPlayBtn = document.getElementById("auto-play");
-const autoClearBtn = document.getElementById("auto-clear");
 const nowPlayingEl = document.getElementById("now-playing");
 const nowPlayingThumb = document.getElementById("now-playing-thumb");
 const nowPlayingTitle = document.getElementById("now-playing-title");
@@ -82,7 +81,6 @@ let playlistOpen = false;
 let endArmed = false;
 let lastResults = [];
 let autoPlay = true;
-let autoClear = true;
 let queueDrag = null;
 const PLAYLIST_KEY = "tunetube-playlist";
 const QUEUE_PREFS_KEY = "tunetube-queue-prefs";
@@ -237,26 +235,22 @@ function syncPlaylistPanel() {
 
 function paintQueuePrefs() {
   autoPlayBtn.classList.toggle("is-on", autoPlay);
-  autoClearBtn.classList.toggle("is-on", autoClear);
   autoPlayBtn.setAttribute("aria-pressed", String(autoPlay));
-  autoClearBtn.setAttribute("aria-pressed", String(autoClear));
 }
 
 function loadQueuePrefs() {
   try {
     const data = JSON.parse(localStorage.getItem(QUEUE_PREFS_KEY) || "{}");
     autoPlay = data.autoPlay !== false;
-    autoClear = data.autoClear !== false;
   } catch {
     autoPlay = true;
-    autoClear = true;
   }
   paintQueuePrefs();
 }
 
 function saveQueuePrefs() {
   try {
-    localStorage.setItem(QUEUE_PREFS_KEY, JSON.stringify({ autoPlay, autoClear }));
+    localStorage.setItem(QUEUE_PREFS_KEY, JSON.stringify({ autoPlay }));
   } catch {
     // private mode may block storage
   }
@@ -308,6 +302,14 @@ function renderPlaylist() {
     title.textContent = item.title;
 
     row.append(grip, mark, img, title);
+    if (!playing) {
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "queue-play";
+      play.setAttribute("aria-label", `เล่น ${item.title}`);
+      play.innerHTML = ICON_PLAY;
+      row.append(play);
+    }
     playlistListEl.append(row);
   });
   syncPlaylistPanel();
@@ -361,10 +363,9 @@ function finishQueueItem() {
     renderPlaylist();
     return;
   }
-  const current = playlist[index];
-  if (autoClear) playlist.splice(index, 1);
-  const next = autoPlay ? (autoClear ? playlist[index] : playlist[index + 1]) || null : null;
-  playingQueueId = next?.id || (autoClear ? null : current.id);
+  playlist.splice(index, 1);
+  const next = autoPlay ? playlist[index] || null : null;
+  playingQueueId = next?.id || null;
   savePlaylist();
   renderPlaylist();
   if (!next) return;
@@ -380,7 +381,7 @@ async function playRelative(dir) {
   if (index < 0) return;
   const target = playlist[index + dir];
   if (!target) return;
-  if (dir > 0 && autoClear) {
+  if (dir > 0) {
     playlist.splice(index, 1);
     savePlaylist();
   }
@@ -1449,10 +1450,6 @@ playlistClear.addEventListener("click", () => {
 });
 autoPlayBtn.addEventListener("click", () => {
   autoPlay = !autoPlay;
-  saveQueuePrefs();
-});
-autoClearBtn.addEventListener("click", () => {
-  autoClear = !autoClear;
   saveQueuePrefs();
 });
 queuePrev.addEventListener("click", () => {

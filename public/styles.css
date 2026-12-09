@@ -418,16 +418,19 @@ button {
   opacity: 0.35;
 }
 
-.playlist-modes {
+.playlist-tools {
   display: flex;
-  flex-shrink: 0;
+  align-items: center;
   gap: 8px;
+  flex: 0 0 auto;
 }
 
 .mode-btn {
-  flex: 1 1 0;
-  height: 40px;
-  padding: 0 10px;
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 0.72rem;
+  gap: 4px;
 }
 
 .mode-btn.is-on {
@@ -530,7 +533,7 @@ button {
 
 .queue-item {
   display: grid;
-  grid-template-columns: 16px 18px 84px minmax(0, 1fr);
+  grid-template-columns: 16px 18px 84px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   padding: 8px;
@@ -578,6 +581,23 @@ button {
 
 .queue-mark.is-play {
   color: #ff3b30;
+}
+
+.queue-play {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #ff2d2d;
+  color: white;
+}
+
+.queue-play svg {
+  display: block;
+  margin-left: 2px;
 }
 
 .queue-item img {

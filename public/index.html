@@ -11,7 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai+Looped:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=20261209q" />
+    <link rel="stylesheet" href="/styles.css?v=20261209r" />
   </head>
   <body>
     <div class="noise" aria-hidden="true"></div>
@@ -59,6 +59,13 @@
             <h2 id="playlist-title">คิวเพลง</h2>
             <span class="playlist-badge" id="playlist-badge">0</span>
           </div>
+          <div class="playlist-tools">
+          <button type="button" class="mode-btn is-on" id="auto-play" aria-pressed="true">
+            <svg viewBox="0 0 24 24" width="10" height="10" aria-hidden="true">
+              <path fill="currentColor" d="M8 5v14l12-7z" />
+            </svg>
+            Auto Play
+          </button>
           <button type="button" class="playlist-clear" id="playlist-clear">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path
@@ -72,27 +79,7 @@
             </svg>
             Clear
           </button>
-        </div>
-        <div class="playlist-modes">
-          <button type="button" class="mode-btn is-on" id="auto-play" aria-pressed="true">
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <path fill="currentColor" d="M8 5v14l12-7z" />
-            </svg>
-            Auto Play
-          </button>
-          <button type="button" class="mode-btn is-on" id="auto-clear" aria-pressed="true">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-              <path
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"
-              />
-            </svg>
-            Auto Clear
-          </button>
+          </div>
         </div>
         <div class="now-playing" id="now-playing" hidden>
           <img id="now-playing-thumb" alt="" />
@@ -128,6 +115,6 @@
     </div>
 
     <audio id="shifted-audio" crossorigin="anonymous" preload="auto" playsinline webkit-playsinline></audio>
-    <script type="module" src="/app.js?v=20261209q"></script>
+    <script type="module" src="/app.js?v=20261209r"></script>
   </body>
 </html>
