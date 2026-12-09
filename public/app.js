@@ -20,6 +20,7 @@ const videoInput = document.getElementById("video-input");
 const loadBtn = document.getElementById("load-btn");
 const statusEl = document.getElementById("status");
 const resultsEl = document.getElementById("results");
+const resultsBackdrop = document.getElementById("results-backdrop");
 const stage = document.getElementById("stage");
 const loadSpinnerEl = document.getElementById("load-spinner");
 const posterEl = document.getElementById("player-poster");
@@ -136,19 +137,47 @@ function formatDuration(seconds) {
   return `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
+let searchGeneration = 0;
+
 function clearResults() {
   resultsEl.innerHTML = "";
   resultsEl.hidden = true;
+  resultsBackdrop.hidden = true;
   document.querySelector(".app")?.classList.remove("is-searching");
+}
+
+function closeSearchResults() {
+  searchGeneration += 1;
+  clearResults();
+  if (!statusEl.classList.contains("error")) setStatus("");
+  loadBtn.disabled = false;
+}
+
+function syncSearchLayer() {
+  const overlay = Boolean(currentVideoId) && !stage.hidden;
+  document.querySelector(".app")?.classList.toggle("is-searching", overlay);
+  resultsBackdrop.hidden = !overlay || (resultsEl.hidden && !statusEl.textContent);
 }
 
 function renderResults(results) {
   lastResults = results;
   resultsEl.innerHTML = "";
-  if (!results.length) {
+  const overlay = Boolean(currentVideoId) && !stage.hidden;
+  if (!results.length && !overlay) {
     resultsEl.hidden = true;
+    syncSearchLayer();
     return;
   }
+
+  const bar = document.createElement("div");
+  bar.className = "results-bar";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "results-close";
+  close.textContent = "ปิด";
+  close.setAttribute("aria-label", "ปิดผลการค้นหา");
+  bar.append(close);
+  resultsEl.append(bar);
 
   for (const item of results) {
     const card = document.createElement("article");
@@ -188,6 +217,7 @@ function renderResults(results) {
 
   resultsEl.hidden = false;
   syncResultButtons();
+  syncSearchLayer();
 }
 
 function syncResultButtons() {
@@ -1452,14 +1482,21 @@ form.addEventListener("submit", async (event) => {
     }
 
     setStatus("กำลังค้นหา...");
-    if (keepPlaying) document.querySelector(".app")?.classList.add("is-searching");
-    else {
+    const generation = ++searchGeneration;
+    if (keepPlaying) {
+      document.querySelector(".app")?.classList.add("is-searching");
+      resultsBackdrop.hidden = false;
+    } else {
       document.querySelector(".app")?.classList.remove("is-searching");
+      resultsBackdrop.hidden = true;
       stage.hidden = true;
     }
     const results = await searchVideos(query);
+    if (generation !== searchGeneration) return;
     renderResults(results);
+    if (generation !== searchGeneration) return;
     setStatus(results.length ? `พบ ${results.length} รายการ — กดคลิปเพื่อเล่น หรือ + เพื่อเข้าคิว` : "ไม่พบผลลัพธ์");
+    syncSearchLayer();
   } catch (error) {
     clearResults();
     setStatus(error.message || "ค้นหาไม่สำเร็จ", true);
@@ -1468,7 +1505,15 @@ form.addEventListener("submit", async (event) => {
   }
 });
 
+resultsBackdrop.addEventListener("click", () => {
+  closeSearchResults();
+});
+
 resultsEl.addEventListener("click", async (event) => {
+  if (event.target.closest(".results-close")) {
+    closeSearchResults();
+    return;
+  }
   const add = event.target.closest(".result-add");
   if (add) {
     if (add.classList.contains("is-queued")) return;
@@ -1556,9 +1601,14 @@ queueNext.addEventListener("click", () => {
   });
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && playlistOpen) {
+  if (event.key !== "Escape") return;
+  if (playlistOpen) {
     playlistOpen = false;
     syncPlaylistPanel();
+    return;
+  }
+  if (!resultsEl.hidden || document.querySelector(".app")?.classList.contains("is-searching")) {
+    closeSearchResults();
   }
 });
 

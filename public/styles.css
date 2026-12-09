@@ -200,6 +200,40 @@ button {
   display: none !important;
 }
 
+.results-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.results-close {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #222632;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.results-backdrop {
+  position: fixed;
+  z-index: 27;
+  top: calc(var(--chrome-inner) + var(--chrome-pad) * 2 + 8px + env(safe-area-inset-top));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.results-backdrop[hidden] {
+  display: none !important;
+}
+
 .result {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
