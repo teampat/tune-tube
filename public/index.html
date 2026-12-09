@@ -11,22 +11,13 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai+Looped:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/styles.css?v=20260916j" />
+    <link rel="stylesheet" href="/styles.css?v=20261209g" />
   </head>
   <body>
     <div class="noise" aria-hidden="true"></div>
     <div class="app">
       <div class="chrome">
-        <header class="topbar">
-          <div class="brand">
-            <span class="brand-mark">♪</span>
-            <div>
-              <p class="brand-kicker">Live key shift</p>
-              <h1>TuneTube</h1>
-            </div>
-          </div>
-        </header>
-
+        <h1 class="sr-only">TuneTube</h1>
         <form class="loader" id="load-form" autocomplete="off" role="search">
           <label class="sr-only" for="video-input">ค้นหาบน YouTube</label>
           <input
@@ -55,9 +46,24 @@
             <button type="button" class="pitch-reset" id="pitch-reset" disabled>รีเซ็ต</button>
           </div>
         </aside>
+        <button type="button" class="playlist-toggle" id="playlist-toggle" aria-controls="playlist" aria-expanded="false">
+          คิวเพลง <span id="playlist-count">0</span>
+        </button>
       </div>
 
       <p class="status" id="status" role="status"></p>
+      <button type="button" class="playlist-backdrop" id="playlist-backdrop" hidden aria-label="ปิดคิว"></button>
+      <section class="playlist" id="playlist" hidden role="dialog" aria-modal="true" aria-labelledby="playlist-title">
+        <div class="playlist-head">
+          <div>
+            <h2 id="playlist-title">คิวเพลง</h2>
+            <p class="playlist-note">เล่นจบแล้วจะเอาออกจากคิว แล้วเล่นเพลงถัดไป</p>
+          </div>
+          <button type="button" class="playlist-close" id="playlist-close">ปิด</button>
+        </div>
+        <p class="playlist-empty" id="playlist-empty">ยังไม่มีเพลงในคิว — กด + จากผลค้นหา</p>
+        <ol class="playlist-list" id="playlist-list"></ol>
+      </section>
       <section class="results" id="results" hidden></section>
 
       <section class="stage" id="stage" hidden>
@@ -70,6 +76,6 @@
     </div>
 
     <audio id="shifted-audio" crossorigin="anonymous" preload="auto" playsinline webkit-playsinline></audio>
-    <script type="module" src="/app.js?v=20260916s"></script>
+    <script type="module" src="/app.js?v=20261209c"></script>
   </body>
 </html>

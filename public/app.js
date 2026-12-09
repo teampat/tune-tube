@@ -30,6 +30,13 @@ const pitchReset = document.getElementById("pitch-reset");
 const semitoneReadout = document.getElementById("semitone-readout");
 const audioEl = document.getElementById("shifted-audio");
 const resumeHitEl = document.getElementById("player-resume-hit");
+const playlistToggle = document.getElementById("playlist-toggle");
+const playlistCountEl = document.getElementById("playlist-count");
+const playlistEl = document.getElementById("playlist");
+const playlistListEl = document.getElementById("playlist-list");
+const playlistEmptyEl = document.getElementById("playlist-empty");
+const playlistClose = document.getElementById("playlist-close");
+const playlistBackdrop = document.getElementById("playlist-backdrop");
 
 let ytPlayer = null;
 let currentVideoId = null;
@@ -61,6 +68,12 @@ let pausedByBackground = false;
 let sawPauseAfterShow = false;
 let lastPitchAt = 0;
 let resumeHitHideTimer = 0;
+let playlist = [];
+let playingQueueId = null;
+let playlistOpen = false;
+let endArmed = false;
+let lastResults = [];
+const PLAYLIST_KEY = "tunetube-playlist";
 
 async function loadServerConfig() {
   try {
@@ -117,6 +130,7 @@ function clearResults() {
 }
 
 function renderResults(results) {
+  lastResults = results;
   resultsEl.innerHTML = "";
   if (!results.length) {
     resultsEl.hidden = true;
@@ -124,10 +138,13 @@ function renderResults(results) {
   }
 
   for (const item of results) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "result";
-    button.dataset.videoId = item.videoId;
+    const card = document.createElement("article");
+    card.className = "result";
+
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "result-play";
+    play.dataset.videoId = item.videoId;
 
     const img = document.createElement("img");
     img.src = item.thumbnail;
@@ -143,12 +160,175 @@ function renderResults(results) {
     meta.className = "result-meta";
     meta.textContent = [item.channel, formatDuration(item.duration)].filter(Boolean).join(" • ");
 
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "result-add";
+    add.dataset.videoId = item.videoId;
+    add.setAttribute("aria-label", `เพิ่มในคิว ${item.title}`);
+    add.textContent = "+";
+
     body.append(title, meta);
-    button.append(img, body);
-    resultsEl.append(button);
+    play.append(img, body);
+    card.append(play, add);
+    resultsEl.append(card);
   }
 
   resultsEl.hidden = false;
+}
+
+function queueId() {
+  return crypto.randomUUID?.() || `q-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function trackFrom(item, keepId = false) {
+  const videoId = item?.videoId;
+  if (!VIDEO_ID_RE.test(videoId || "")) return null;
+  return {
+    id: keepId && item.id ? String(item.id) : queueId(),
+    videoId,
+    title: String(item.title || videoId),
+    channel: String(item.channel || ""),
+    duration: Number.isFinite(item.duration) ? item.duration : null,
+    thumbnail: String(item.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`),
+  };
+}
+
+function loadPlaylist() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PLAYLIST_KEY) || "[]");
+    const items = Array.isArray(raw) ? raw : [];
+    playlist = items.map((item) => trackFrom(item, true)).filter(Boolean);
+  } catch {
+    playlist = [];
+  }
+  playlistOpen = false;
+}
+
+function savePlaylist() {
+  try {
+    localStorage.setItem(PLAYLIST_KEY, JSON.stringify(playlist));
+  } catch {
+    // private mode may block storage
+  }
+}
+
+function syncPlaylistPanel() {
+  playlistEl.hidden = !playlistOpen;
+  playlistBackdrop.hidden = !playlistOpen;
+  playlistToggle.setAttribute("aria-expanded", playlistOpen ? "true" : "false");
+  playlistCountEl.textContent = String(playlist.length);
+}
+
+function renderPlaylist() {
+  playlistListEl.innerHTML = "";
+  playlistEmptyEl.hidden = playlist.length > 0;
+  playlist.forEach((item, index) => {
+    const row = document.createElement("li");
+    row.className = "queue-item";
+    row.classList.toggle("is-current", item.id === playingQueueId);
+    row.dataset.id = item.id;
+
+    const img = document.createElement("img");
+    img.src = item.thumbnail;
+    img.alt = "";
+
+    const body = document.createElement("div");
+    const title = document.createElement("p");
+    title.className = "queue-title";
+    title.textContent = item.title;
+    const meta = document.createElement("p");
+    meta.className = "queue-meta";
+    const bits = [item.channel, formatDuration(item.duration)];
+    if (item.id === playingQueueId) bits.unshift("กำลังเล่น");
+    meta.textContent = bits.filter(Boolean).join(" • ");
+
+    const actions = document.createElement("div");
+    actions.className = "queue-actions";
+    actions.append(
+      queueButton("queue-play", "เล่น", "เล่นเพลงนี้"),
+      queueButton("queue-up", "ขึ้น", "เลื่อนขึ้น", index === 0),
+      queueButton("queue-down", "ลง", "เลื่อนลง", index === playlist.length - 1),
+      queueButton("queue-remove", "เอาออก", "เอาออกจากคิว"),
+    );
+
+    body.append(title, meta);
+    row.append(img, body, actions);
+    playlistListEl.append(row);
+  });
+  syncPlaylistPanel();
+}
+
+function queueButton(className, label, aria, disabled = false) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = label;
+  button.setAttribute("aria-label", aria);
+  button.disabled = disabled;
+  return button;
+}
+
+function addToPlaylist(item) {
+  const entry = trackFrom(item);
+  if (!entry) return null;
+  playlist.push(entry);
+  savePlaylist();
+  renderPlaylist();
+  return entry;
+}
+
+function moveQueue(id, dir) {
+  const index = playlist.findIndex((item) => item.id === id);
+  const target = index + dir;
+  if (index < 0 || target < 0 || target >= playlist.length) return;
+  const [item] = playlist.splice(index, 1);
+  playlist.splice(target, 0, item);
+  savePlaylist();
+  renderPlaylist();
+}
+
+function removeQueue(id) {
+  const index = playlist.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  playlist.splice(index, 1);
+  if (playingQueueId === id) playingQueueId = null;
+  savePlaylist();
+  renderPlaylist();
+}
+
+async function playQueueEntry(entry) {
+  if (!entry) return;
+  endArmed = false;
+  playingQueueId = entry.id;
+  playlistOpen = false;
+  savePlaylist();
+  renderPlaylist();
+  stopPlayback();
+  unlockAudio();
+  await loadVideo(entry.videoId);
+}
+
+function finishQueueItem() {
+  if (!endArmed || !playingQueueId) return;
+  endArmed = false;
+  const index = playlist.findIndex((item) => item.id === playingQueueId);
+  if (index < 0) {
+    playingQueueId = null;
+    savePlaylist();
+    renderPlaylist();
+    return;
+  }
+  playlist.splice(index, 1);
+  const next = playlist[index] || null;
+  playingQueueId = next?.id || null;
+  savePlaylist();
+  renderPlaylist();
+  if (!next) return;
+  setTimeout(() => {
+    playQueueEntry(next).catch((error) => {
+      setStatus(error.message || "โหลดเพลงถัดไปไม่สำเร็จ", true);
+    });
+  }, 0);
 }
 
 async function readApiError(response, fallback) {
@@ -1007,6 +1187,7 @@ function onPlayerStateChange(event) {
     }
     hideBackgroundResumeHit();
     playbackHeld = false;
+    endArmed = true;
     if (currentPitch !== 0) {
       keepVideoSilent();
       restorePitchOutput();
@@ -1016,6 +1197,7 @@ function onPlayerStateChange(event) {
 
   if (state === YT.PlayerState.ENDED) {
     holdPlayback();
+    finishQueueItem();
     return;
   }
 
@@ -1056,6 +1238,9 @@ async function prepareAudio(videoId) {
 
 async function loadVideo(videoId) {
   const token = ++loadToken;
+  endArmed = false;
+  playlistOpen = false;
+  syncPlaylistPanel();
   currentVideoId = videoId;
   ytError = null;
   audioReady = false;
@@ -1109,7 +1294,15 @@ form.addEventListener("submit", async (event) => {
   try {
     if (videoId) {
       clearResults();
-      await loadVideo(videoId);
+      await playQueueEntry(
+        addToPlaylist({
+          videoId,
+          title: query,
+          channel: "",
+          duration: null,
+          thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        }),
+      );
       return;
     }
 
@@ -1117,7 +1310,7 @@ form.addEventListener("submit", async (event) => {
     stage.hidden = true;
     const results = await searchVideos(query);
     renderResults(results);
-    setStatus(results.length ? `พบ ${results.length} รายการ — เลือกคลิปเพื่อเล่น` : "ไม่พบผลลัพธ์");
+    setStatus(results.length ? `พบ ${results.length} รายการ — กดคลิปเพื่อเล่น หรือ + เพื่อเข้าคิว` : "ไม่พบผลลัพธ์");
   } catch (error) {
     clearResults();
     setStatus(error.message || "ค้นหาไม่สำเร็จ", true);
@@ -1127,14 +1320,26 @@ form.addEventListener("submit", async (event) => {
 });
 
 resultsEl.addEventListener("click", async (event) => {
-  const button = event.target.closest(".result");
-  if (!button?.dataset.videoId) return;
+  const add = event.target.closest(".result-add");
+  if (add) {
+    const item = lastResults.find((entry) => entry.videoId === add.dataset.videoId);
+    if (!item) return;
+    addToPlaylist(item);
+    setStatus(`เพิ่มในคิวแล้ว · ${playlist.length} เพลง`);
+    return;
+  }
 
-  stopPlayback();
-  unlockAudio();
+  const button = event.target.closest(".result-play");
+  if (!button?.dataset.videoId) return;
+  const item = lastResults.find((entry) => entry.videoId === button.dataset.videoId) || {
+    videoId: button.dataset.videoId,
+  };
+  let entry = playlist.find((row) => row.videoId === item.videoId);
+  if (!entry) entry = addToPlaylist(item);
+
   loadBtn.disabled = true;
   try {
-    await loadVideo(button.dataset.videoId);
+    await playQueueEntry(entry);
   } catch (error) {
     setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
   } finally {
@@ -1175,6 +1380,42 @@ resumeHitEl.addEventListener("click", (event) => {
   hideBackgroundResumeHit();
 });
 
+playlistToggle.addEventListener("click", () => {
+  playlistOpen = !playlistOpen;
+  syncPlaylistPanel();
+});
+playlistClose.addEventListener("click", () => {
+  playlistOpen = false;
+  syncPlaylistPanel();
+});
+playlistBackdrop.addEventListener("click", () => {
+  playlistOpen = false;
+  syncPlaylistPanel();
+});
+playlistListEl.addEventListener("click", (event) => {
+  const row = event.target.closest(".queue-item");
+  if (!row) return;
+  const id = row.dataset.id;
+  if (event.target.closest(".queue-up")) {
+    moveQueue(id, -1);
+    return;
+  }
+  if (event.target.closest(".queue-down")) {
+    moveQueue(id, 1);
+    return;
+  }
+  if (event.target.closest(".queue-remove")) {
+    removeQueue(id);
+    return;
+  }
+  if (!event.target.closest(".queue-play")) return;
+  const entry = playlist.find((item) => item.id === id);
+  if (!entry) return;
+  playQueueEntry(entry).catch((error) => {
+    setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
+  });
+});
+
 pitchUp.addEventListener("pointerdown", onPitchPointerDown);
 pitchDown.addEventListener("pointerdown", onPitchPointerDown);
 pitchReset.addEventListener("pointerdown", onPitchPointerDown);
@@ -1203,6 +1444,7 @@ setInterval(() => {
   } else if (ended || (paused && !muteGlitch) || (playbackHeld && !playing)) {
     playbackHeld = true;
     pausePreview();
+    if (ended) finishQueueItem();
   } else if (audioReady && playing) {
     playbackHeld = false;
     if (previewGain && previewGain.gain.value < SHIFT_OUTPUT_GAIN / 2) resumePreview();
@@ -1236,4 +1478,6 @@ window.addEventListener("pageshow", onPageShown);
 document.addEventListener("freeze", pauseForBackground);
 
 renderPitch();
+loadPlaylist();
+renderPlaylist();
 audioEl.playsInline = true;
