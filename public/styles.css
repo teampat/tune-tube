@@ -280,7 +280,7 @@ button {
   gap: 6px;
   order: 3;
   flex: 0 0 auto;
-  height: var(--chrome-inner);
+  height: calc(var(--chrome-inner) + var(--chrome-pad) * 2 + 2px);
   margin: 0;
   padding: 0 14px;
   border: 1px solid var(--line);
@@ -427,10 +427,8 @@ button {
 
 .mode-btn {
   flex: 0 0 auto;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 0.72rem;
-  gap: 4px;
+  height: 36px;
+  padding: 0 12px;
 }
 
 .mode-btn.is-on {
