@@ -27,9 +27,6 @@ services:
       - traefik.http.routers.tunetube.service=tunetube
       - traefik.http.services.tunetube.loadbalancer.server.port=3000
       - traefik.http.services.tunetube.loadbalancer.passhostheader=true
-      # Headers for search/prepare can take as long as DOWNLOAD_TIMEOUT_MS (max 600s).
-      - traefik.http.services.tunetube.loadbalancer.serversTransport=tunetube
-      - traefik.http.serversTransports.tunetube.forwardingTimeouts.responseHeaderTimeout=620s
     environment:
       NODE_ENV: production
       PORT: 3000

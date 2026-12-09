@@ -51,7 +51,7 @@ docker compose build --push
 
 บนเซิร์ฟเวอร์ reverse proxy คือ Traefik ที่ `/home/ubuntu/traefik` โดเมน `https://yt.teamteam.cloud` เข้า container พอร์ต 3000 ผ่าน network `proxy` พอร์ต `3002` ยังเปิดตรงไว้สำหรับตรวจบนเครื่อง Cloudflare ใช้ SSL mode Full (ไม่ใช่ Full strict) เพราะใบรับรอง origin เป็น self-signed
 
-ค้นหาและแปลงเสียงรอได้นานถึง `DOWNLOAD_TIMEOUT_MS` (ค่าเริ่มต้น 180 วินาที สูงสุด 600) Traefik ของบริการนี้รอ response header 620 วินาที
+ค้นหาและแปลงเสียงรอได้นานถึง `DOWNLOAD_TIMEOUT_MS` (ค่าเริ่มต้น 180 วินาที สูงสุด 600) Traefik ไม่ได้ตั้ง timeout สั้นกว่านั้น
 
 ตรวจว่า API ถึงแอปแล้วด้วย `https://yt.teamteam.cloud/api/health` ควรได้ `{"ok":true,...}`
 
