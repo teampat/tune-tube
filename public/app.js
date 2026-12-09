@@ -35,7 +35,15 @@ const playlistCountEl = document.getElementById("playlist-count");
 const playlistEl = document.getElementById("playlist");
 const playlistListEl = document.getElementById("playlist-list");
 const playlistEmptyEl = document.getElementById("playlist-empty");
-const playlistClose = document.getElementById("playlist-close");
+const playlistBadge = document.getElementById("playlist-badge");
+const playlistClear = document.getElementById("playlist-clear");
+const autoPlayBtn = document.getElementById("auto-play");
+const autoClearBtn = document.getElementById("auto-clear");
+const nowPlayingEl = document.getElementById("now-playing");
+const nowPlayingThumb = document.getElementById("now-playing-thumb");
+const nowPlayingTitle = document.getElementById("now-playing-title");
+const queuePrev = document.getElementById("queue-prev");
+const queueNext = document.getElementById("queue-next");
 const playlistBackdrop = document.getElementById("playlist-backdrop");
 
 let ytPlayer = null;
@@ -73,7 +81,13 @@ let playingQueueId = null;
 let playlistOpen = false;
 let endArmed = false;
 let lastResults = [];
+let autoPlay = true;
+let autoClear = true;
+let queueDrag = null;
 const PLAYLIST_KEY = "tunetube-playlist";
+const QUEUE_PREFS_KEY = "tunetube-queue-prefs";
+const ICON_GRIP = `<svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.15"/><circle cx="8" cy="2" r="1.15"/><circle cx="2" cy="8" r="1.15"/><circle cx="8" cy="8" r="1.15"/><circle cx="2" cy="14" r="1.15"/><circle cx="8" cy="14" r="1.15"/></g></svg>`;
+const ICON_PLAY = `<svg viewBox="0 0 12 14" width="11" height="13" aria-hidden="true"><path fill="currentColor" d="M1 .8v12.4L11 7z"/></svg>`;
 
 async function loadServerConfig() {
   try {
@@ -216,56 +230,87 @@ function syncPlaylistPanel() {
   playlistEl.hidden = !playlistOpen;
   playlistBackdrop.hidden = !playlistOpen;
   playlistToggle.setAttribute("aria-expanded", playlistOpen ? "true" : "false");
-  playlistCountEl.textContent = String(playlist.length);
+  const count = String(playlist.length);
+  playlistCountEl.textContent = count;
+  playlistBadge.textContent = count;
+}
+
+function paintQueuePrefs() {
+  autoPlayBtn.classList.toggle("is-on", autoPlay);
+  autoClearBtn.classList.toggle("is-on", autoClear);
+  autoPlayBtn.setAttribute("aria-pressed", String(autoPlay));
+  autoClearBtn.setAttribute("aria-pressed", String(autoClear));
+}
+
+function loadQueuePrefs() {
+  try {
+    const data = JSON.parse(localStorage.getItem(QUEUE_PREFS_KEY) || "{}");
+    autoPlay = data.autoPlay !== false;
+    autoClear = data.autoClear !== false;
+  } catch {
+    autoPlay = true;
+    autoClear = true;
+  }
+  paintQueuePrefs();
+}
+
+function saveQueuePrefs() {
+  try {
+    localStorage.setItem(QUEUE_PREFS_KEY, JSON.stringify({ autoPlay, autoClear }));
+  } catch {
+    // private mode may block storage
+  }
+  paintQueuePrefs();
 }
 
 function renderPlaylist() {
   playlistListEl.innerHTML = "";
   playlistEmptyEl.hidden = playlist.length > 0;
+  const currentIndex = playlist.findIndex((item) => item.id === playingQueueId);
+  const current = currentIndex >= 0 ? playlist[currentIndex] : null;
+  nowPlayingEl.hidden = !current;
+  if (current) {
+    nowPlayingThumb.src = current.thumbnail;
+    nowPlayingTitle.textContent = current.title;
+  }
+  queuePrev.disabled = currentIndex <= 0;
+  queueNext.disabled = currentIndex < 0 || currentIndex >= playlist.length - 1;
+  playlistClear.disabled = playlist.length === 0;
+
   playlist.forEach((item, index) => {
     const row = document.createElement("li");
     row.className = "queue-item";
-    row.classList.toggle("is-current", item.id === playingQueueId);
+    const playing = item.id === playingQueueId;
+    row.classList.toggle("is-current", playing);
     row.dataset.id = item.id;
+
+    const grip = document.createElement("button");
+    grip.type = "button";
+    grip.className = "queue-grip";
+    grip.setAttribute("aria-label", "ลากเพื่อเรียงลำดับ");
+    grip.innerHTML = ICON_GRIP;
+
+    const mark = document.createElement("span");
+    mark.className = "queue-mark";
+    if (playing) {
+      mark.classList.add("is-play");
+      mark.innerHTML = ICON_PLAY;
+    } else {
+      mark.textContent = String(index + 1);
+    }
 
     const img = document.createElement("img");
     img.src = item.thumbnail;
     img.alt = "";
 
-    const body = document.createElement("div");
     const title = document.createElement("p");
     title.className = "queue-title";
     title.textContent = item.title;
-    const meta = document.createElement("p");
-    meta.className = "queue-meta";
-    const bits = [item.channel, formatDuration(item.duration)];
-    if (item.id === playingQueueId) bits.unshift("กำลังเล่น");
-    meta.textContent = bits.filter(Boolean).join(" • ");
 
-    const actions = document.createElement("div");
-    actions.className = "queue-actions";
-    actions.append(
-      queueButton("queue-play", "เล่น", "เล่นเพลงนี้"),
-      queueButton("queue-up", "ขึ้น", "เลื่อนขึ้น", index === 0),
-      queueButton("queue-down", "ลง", "เลื่อนลง", index === playlist.length - 1),
-      queueButton("queue-remove", "เอาออก", "เอาออกจากคิว"),
-    );
-
-    body.append(title, meta);
-    row.append(img, body, actions);
+    row.append(grip, mark, img, title);
     playlistListEl.append(row);
   });
   syncPlaylistPanel();
-}
-
-function queueButton(className, label, aria, disabled = false) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = className;
-  button.textContent = label;
-  button.setAttribute("aria-label", aria);
-  button.disabled = disabled;
-  return button;
 }
 
 function addToPlaylist(item) {
@@ -277,35 +322,33 @@ function addToPlaylist(item) {
   return entry;
 }
 
-function moveQueue(id, dir) {
-  const index = playlist.findIndex((item) => item.id === id);
-  const target = index + dir;
-  if (index < 0 || target < 0 || target >= playlist.length) return;
-  const [item] = playlist.splice(index, 1);
-  playlist.splice(target, 0, item);
+function placeQueue(id, targetId) {
+  const from = playlist.findIndex((item) => item.id === id);
+  const to = playlist.findIndex((item) => item.id === targetId);
+  if (from < 0 || to < 0 || from === to) return;
+  const [item] = playlist.splice(from, 1);
+  playlist.splice(to, 0, item);
   savePlaylist();
   renderPlaylist();
 }
 
-function removeQueue(id) {
-  const index = playlist.findIndex((item) => item.id === id);
-  if (index < 0) return;
-  playlist.splice(index, 1);
-  if (playingQueueId === id) playingQueueId = null;
+function clearPlaylist() {
+  playlist = [];
+  playingQueueId = null;
   savePlaylist();
   renderPlaylist();
 }
 
-async function playQueueEntry(entry) {
+async function playQueueEntry(entry, { preserveQueue = false } = {}) {
   if (!entry) return;
   endArmed = false;
   playingQueueId = entry.id;
-  playlistOpen = false;
+  if (!preserveQueue) playlistOpen = false;
   savePlaylist();
   renderPlaylist();
   stopPlayback();
   unlockAudio();
-  await loadVideo(entry.videoId);
+  await loadVideo(entry.videoId, { preserveQueue });
 }
 
 function finishQueueItem() {
@@ -318,17 +361,30 @@ function finishQueueItem() {
     renderPlaylist();
     return;
   }
-  playlist.splice(index, 1);
-  const next = playlist[index] || null;
-  playingQueueId = next?.id || null;
+  const current = playlist[index];
+  if (autoClear) playlist.splice(index, 1);
+  const next = autoPlay ? (autoClear ? playlist[index] : playlist[index + 1]) || null : null;
+  playingQueueId = next?.id || (autoClear ? null : current.id);
   savePlaylist();
   renderPlaylist();
   if (!next) return;
   setTimeout(() => {
-    playQueueEntry(next).catch((error) => {
+    playQueueEntry(next, { preserveQueue: true }).catch((error) => {
       setStatus(error.message || "โหลดเพลงถัดไปไม่สำเร็จ", true);
     });
   }, 0);
+}
+
+async function playRelative(dir) {
+  const index = playlist.findIndex((item) => item.id === playingQueueId);
+  if (index < 0) return;
+  const target = playlist[index + dir];
+  if (!target) return;
+  if (dir > 0 && autoClear) {
+    playlist.splice(index, 1);
+    savePlaylist();
+  }
+  await playQueueEntry(target, { preserveQueue: true });
 }
 
 async function readApiError(response, fallback) {
@@ -1236,10 +1292,10 @@ async function prepareAudio(videoId) {
   await response.json().catch(() => ({}));
 }
 
-async function loadVideo(videoId) {
+async function loadVideo(videoId, { preserveQueue = false } = {}) {
   const token = ++loadToken;
   endArmed = false;
-  playlistOpen = false;
+  if (!preserveQueue) playlistOpen = false;
   syncPlaylistPanel();
   currentVideoId = videoId;
   ytError = null;
@@ -1384,34 +1440,96 @@ playlistToggle.addEventListener("click", () => {
   playlistOpen = !playlistOpen;
   syncPlaylistPanel();
 });
-playlistClose.addEventListener("click", () => {
-  playlistOpen = false;
-  syncPlaylistPanel();
-});
 playlistBackdrop.addEventListener("click", () => {
   playlistOpen = false;
   syncPlaylistPanel();
 });
+playlistClear.addEventListener("click", () => {
+  clearPlaylist();
+});
+autoPlayBtn.addEventListener("click", () => {
+  autoPlay = !autoPlay;
+  saveQueuePrefs();
+});
+autoClearBtn.addEventListener("click", () => {
+  autoClear = !autoClear;
+  saveQueuePrefs();
+});
+queuePrev.addEventListener("click", () => {
+  playRelative(-1).catch((error) => {
+    setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
+  });
+});
+queueNext.addEventListener("click", () => {
+  playRelative(1).catch((error) => {
+    setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
+  });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && playlistOpen) {
+    playlistOpen = false;
+    syncPlaylistPanel();
+  }
+});
+
+function closestQueueRow(y, skipId) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const row of playlistListEl.querySelectorAll(".queue-item")) {
+    if (row.dataset.id === skipId) continue;
+    const box = row.getBoundingClientRect();
+    const dist = Math.abs(y - (box.top + box.height / 2));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = row;
+    }
+  }
+  return best;
+}
+
+playlistListEl.addEventListener("pointerdown", (event) => {
+  const grip = event.target.closest(".queue-grip");
+  if (!grip) return;
+  const row = grip.closest(".queue-item");
+  if (!row) return;
+  event.preventDefault();
+  queueDrag = {
+    id: row.dataset.id,
+    pointerId: event.pointerId,
+    startY: event.clientY,
+    moved: false,
+    targetId: null,
+  };
+  row.classList.add("is-dragging");
+  grip.setPointerCapture(event.pointerId);
+});
+playlistListEl.addEventListener("pointermove", (event) => {
+  if (!queueDrag || event.pointerId !== queueDrag.pointerId) return;
+  if (Math.abs(event.clientY - queueDrag.startY) > 8) queueDrag.moved = true;
+  const under = closestQueueRow(event.clientY, queueDrag.id);
+  queueDrag.targetId = under?.dataset.id || null;
+  for (const row of playlistListEl.querySelectorAll(".queue-item")) {
+    row.classList.toggle("is-drop", Boolean(queueDrag.moved && under && row === under));
+  }
+});
+function endQueueDrag(event) {
+  if (!queueDrag || (event && event.pointerId !== queueDrag.pointerId)) return;
+  const { id, moved, targetId } = queueDrag;
+  queueDrag = null;
+  for (const row of playlistListEl.querySelectorAll(".queue-item")) {
+    row.classList.remove("is-dragging", "is-drop");
+  }
+  if (moved && targetId) placeQueue(id, targetId);
+}
+playlistListEl.addEventListener("pointerup", endQueueDrag);
+playlistListEl.addEventListener("pointercancel", endQueueDrag);
 playlistListEl.addEventListener("click", (event) => {
+  if (event.target.closest(".queue-grip")) return;
   const row = event.target.closest(".queue-item");
   if (!row) return;
-  const id = row.dataset.id;
-  if (event.target.closest(".queue-up")) {
-    moveQueue(id, -1);
-    return;
-  }
-  if (event.target.closest(".queue-down")) {
-    moveQueue(id, 1);
-    return;
-  }
-  if (event.target.closest(".queue-remove")) {
-    removeQueue(id);
-    return;
-  }
-  if (!event.target.closest(".queue-play")) return;
-  const entry = playlist.find((item) => item.id === id);
+  const entry = playlist.find((item) => item.id === row.dataset.id);
   if (!entry) return;
-  playQueueEntry(entry).catch((error) => {
+  playQueueEntry(entry, { preserveQueue: true }).catch((error) => {
     setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
   });
 });
@@ -1479,5 +1597,6 @@ document.addEventListener("freeze", pauseForBackground);
 
 renderPitch();
 loadPlaylist();
+loadQueuePrefs();
 renderPlaylist();
 audioEl.playsInline = true;
