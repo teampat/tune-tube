@@ -262,12 +262,6 @@ function loadQueuePrefs() {
   paintQueuePrefs();
 }
 
-function turnAutoPlayOn() {
-  if (autoPlay) return;
-  autoPlay = true;
-  saveQueuePrefs();
-}
-
 function saveQueuePrefs() {
   try {
     localStorage.setItem(QUEUE_PREFS_KEY, JSON.stringify({ autoPlay }));
@@ -397,9 +391,24 @@ async function playQueueEntry(entry, { preserveQueue = false } = {}) {
   if (!preserveQueue) playlistOpen = false;
   savePlaylist();
   renderPlaylist();
-  stopPlayback();
+  const keepPlayer = primeYtPlayback(entry.videoId);
+  stopPlayback({ keepPlayer });
   unlockAudio();
-  await loadVideo(entry.videoId, { preserveQueue });
+  await loadVideo(entry.videoId, { preserveQueue, keepPlayer });
+}
+
+function primeYtPlayback(videoId) {
+  if (!ytPlayer || typeof ytPlayer.loadVideoById !== "function") return false;
+  try {
+    // iOS ignores unmuted autoplay once this tap's call stack ends, so start
+    // the next video on the existing player before any await.
+    ytPlayer.mute();
+    ytPlayer.loadVideoById(videoId);
+    ytPlayer.playVideo();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function finishQueueItem() {
@@ -1155,7 +1164,7 @@ async function ensureShiftedPlayback() {
   }
 }
 
-function stopPlayback() {
+function stopPlayback({ keepPlayer = false } = {}) {
   loadToken += 1;
   pitchJob += 1;
   audioReady = false;
@@ -1171,8 +1180,16 @@ function stopPlayback() {
   pausedByBackground = false;
   hideBackgroundResumeHit();
   hideLoading();
-  clearPitchMedia();
-  resetYtPlayer();
+  if (keepPlayer) {
+    try {
+      audioEl.pause();
+    } catch {
+      // ignore if the element is not ready
+    }
+  } else {
+    clearPitchMedia();
+    resetYtPlayer();
+  }
 }
 
 function resetYtPlayer() {
@@ -1221,30 +1238,40 @@ function createPlayer(videoId, token) {
         origin: window.location.origin,
         widget_referrer: window.location.href,
         enablejsapi: 1,
+        ...(IS_IOS ? { mute: 1 } : {}),
       },
       events: {
         onReady: (event) => {
           if (token !== loadToken) {
-            try {
-              event.target.destroy();
-            } catch {
-              // stale player after a newer song was chosen
+            if (event.target !== ytPlayer) {
+              try {
+                event.target.destroy();
+              } catch {
+                // stale player after a newer song was chosen
+              }
             }
             done(null);
             return;
           }
           ytPlayer = event.target;
-          if (currentPitch === 0) unmuteVideo();
+          if (IS_IOS) {
+            try {
+              event.target.mute();
+              event.target.playVideo();
+            } catch {
+              // iOS may still be waiting for the first gesture
+            }
+          } else if (currentPitch === 0) unmuteVideo();
           else keepVideoSilent();
           hidePoster();
           done(event.target);
         },
         onStateChange: (event) => {
-          if (token !== loadToken) return;
+          if (!ytPlayer || event.target !== ytPlayer) return;
           onPlayerStateChange(event);
         },
         onError: (event) => {
-          if (token !== loadToken) return;
+          if (!ytPlayer || event.target !== ytPlayer) return;
           ytError = ytErrorMessage(event.data);
           setStatus(ytError, true);
           done(null);
@@ -1297,6 +1324,8 @@ function onPlayerStateChange(event) {
     if (currentPitch !== 0) {
       keepVideoSilent();
       restorePitchOutput();
+    } else if (IS_IOS) {
+      unmuteVideo();
     }
     return;
   }
@@ -1342,7 +1371,7 @@ async function prepareAudio(videoId) {
   await response.json().catch(() => ({}));
 }
 
-async function loadVideo(videoId, { preserveQueue = false } = {}) {
+async function loadVideo(videoId, { preserveQueue = false, keepPlayer = false } = {}) {
   const token = ++loadToken;
   endArmed = false;
   if (!preserveQueue) playlistOpen = false;
@@ -1360,10 +1389,19 @@ async function loadVideo(videoId, { preserveQueue = false } = {}) {
   pausedByBackground = false;
   hideBackgroundResumeHit();
   renderPitch();
-  clearPitchMedia();
+  if (keepPlayer) {
+    try {
+      audioEl.pause();
+    } catch {
+      // ignore if the element is not ready
+    }
+  } else {
+    clearPitchMedia();
+  }
   hideLoading();
   clearResults();
-  showPoster(videoId);
+  if (keepPlayer) hidePoster();
+  else showPoster(videoId);
   stage.hidden = false;
   setStatus("");
   loadBtn.disabled = true;
@@ -1372,6 +1410,7 @@ async function loadVideo(videoId, { preserveQueue = false } = {}) {
   decodeOriginal(videoId).catch(() => {});
 
   try {
+    if (keepPlayer) return;
     await loadYouTubeApi();
     if (token !== loadToken) return;
     resetYtPlayer();
@@ -1394,14 +1433,12 @@ form.addEventListener("submit", async (event) => {
 
   const videoId = parseVideoId(query);
   const keepPlaying = !videoId && Boolean(currentVideoId);
-  if (!keepPlaying) stopPlayback();
   unlockAudio();
   loadBtn.disabled = true;
 
   try {
     if (videoId) {
       clearResults();
-      turnAutoPlayOn();
       await playQueueEntry(
         addToPlaylist({
           videoId,
@@ -1450,7 +1487,6 @@ resultsEl.addEventListener("click", async (event) => {
   let entry = playlist.find((row) => row.videoId === item.videoId);
   if (!entry) entry = addToPlaylist(item);
 
-  turnAutoPlayOn();
   loadBtn.disabled = true;
   try {
     await playQueueEntry(entry);
@@ -1587,7 +1623,6 @@ playlistListEl.addEventListener("click", (event) => {
   }
   const entry = playlist.find((item) => item.id === row.dataset.id);
   if (!entry) return;
-  turnAutoPlayOn();
   playQueueEntry(entry, { preserveQueue: true }).catch((error) => {
     setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
   });
