@@ -241,6 +241,25 @@ button {
   line-height: 1;
 }
 
+.result-add.is-queued {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.result-add.is-queued:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
 .result:hover,
 .result:focus-visible {
   border-color: rgba(255, 77, 77, 0.45);
@@ -598,6 +617,28 @@ button {
   margin-left: 2px;
 }
 
+.queue-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.queue-remove {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: transparent;
+  color: #eceae6;
+}
+
+.queue-remove svg {
+  display: block;
+}
+
 .queue-item img {
   width: 84px;
   aspect-ratio: 16 / 9;
@@ -684,6 +725,35 @@ body:has(#stage:not([hidden])) {
 .app:has(#stage:not([hidden])) .status:not(.error),
 .app:has(#stage:not([hidden])) .results {
   display: none !important;
+}
+
+.app.is-searching:has(#stage:not([hidden])) .status {
+  display: block !important;
+  position: fixed;
+  z-index: 29;
+  top: calc(10px + var(--chrome-inner) + var(--chrome-pad) * 2 + env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: auto;
+  margin: 0;
+  min-height: 0;
+}
+
+.app.is-searching:has(#stage:not([hidden])) .results:not([hidden]) {
+  display: grid !important;
+  position: fixed;
+  z-index: 28;
+  top: calc(36px + var(--chrome-inner) + var(--chrome-pad) * 2 + env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  right: auto;
+  width: min(920px, calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: min(68dvh, calc(100dvh - 96px - env(safe-area-inset-top)));
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  background: #12141a;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
 }
 
 .app:has(#stage:not([hidden])) .stage {
@@ -1142,6 +1212,13 @@ body:has(#stage:not([hidden])) {
     width: 60px;
     height: 60px;
     font-size: 2.25rem;
+  }
+
+  .result-add.is-queued {
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    font-size: 0.9rem;
   }
 }
 

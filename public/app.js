@@ -139,6 +139,7 @@ function formatDuration(seconds) {
 function clearResults() {
   resultsEl.innerHTML = "";
   resultsEl.hidden = true;
+  document.querySelector(".app")?.classList.remove("is-searching");
 }
 
 function renderResults(results) {
@@ -186,6 +187,19 @@ function renderResults(results) {
   }
 
   resultsEl.hidden = false;
+  syncResultButtons();
+}
+
+function syncResultButtons() {
+  const queued = new Set(playlist.map((item) => item.videoId));
+  for (const button of resultsEl.querySelectorAll(".result-add")) {
+    const inQueue = queued.has(button.dataset.videoId);
+    const title = lastResults.find((item) => item.videoId === button.dataset.videoId)?.title || "";
+    button.classList.toggle("is-queued", inQueue);
+    button.disabled = inQueue;
+    button.textContent = inQueue ? "อยู่ในคิว" : "+";
+    button.setAttribute("aria-label", inQueue ? `อยู่ในคิวแล้ว ${title}` : `เพิ่มในคิว ${title}`);
+  }
 }
 
 function queueId() {
@@ -248,6 +262,12 @@ function loadQueuePrefs() {
   paintQueuePrefs();
 }
 
+function turnAutoPlayOn() {
+  if (autoPlay) return;
+  autoPlay = true;
+  saveQueuePrefs();
+}
+
 function saveQueuePrefs() {
   try {
     localStorage.setItem(QUEUE_PREFS_KEY, JSON.stringify({ autoPlay }));
@@ -302,17 +322,27 @@ function renderPlaylist() {
     title.textContent = item.title;
 
     row.append(grip, mark, img, title);
+    const actions = document.createElement("div");
+    actions.className = "queue-row-actions";
     if (!playing) {
       const play = document.createElement("button");
       play.type = "button";
       play.className = "queue-play";
       play.setAttribute("aria-label", `เล่น ${item.title}`);
       play.innerHTML = ICON_PLAY;
-      row.append(play);
+      actions.append(play);
     }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "queue-remove";
+    remove.setAttribute("aria-label", `เอาออกจากคิว ${item.title}`);
+    remove.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7l1 13h8l1-13"/></svg>`;
+    actions.append(remove);
+    row.append(actions);
     playlistListEl.append(row);
   });
   syncPlaylistPanel();
+  syncResultButtons();
 }
 
 function addToPlaylist(item) {
@@ -339,6 +369,25 @@ function clearPlaylist() {
   playingQueueId = null;
   savePlaylist();
   renderPlaylist();
+}
+
+function removeQueueItem(id) {
+  const index = playlist.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const wasPlaying = playlist[index].id === playingQueueId;
+  playlist.splice(index, 1);
+  const next = wasPlaying && autoPlay ? playlist[index] || null : null;
+  if (wasPlaying) playingQueueId = next?.id || null;
+  savePlaylist();
+  renderPlaylist();
+  if (!wasPlaying) return;
+  if (next) {
+    playQueueEntry(next, { preserveQueue: true }).catch((error) => {
+      setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
+    });
+    return;
+  }
+  stopPlayback();
 }
 
 async function playQueueEntry(entry, { preserveQueue = false } = {}) {
@@ -1344,13 +1393,15 @@ form.addEventListener("submit", async (event) => {
   }
 
   const videoId = parseVideoId(query);
-  stopPlayback();
+  const keepPlaying = !videoId && Boolean(currentVideoId);
+  if (!keepPlaying) stopPlayback();
   unlockAudio();
   loadBtn.disabled = true;
 
   try {
     if (videoId) {
       clearResults();
+      turnAutoPlayOn();
       await playQueueEntry(
         addToPlaylist({
           videoId,
@@ -1364,7 +1415,11 @@ form.addEventListener("submit", async (event) => {
     }
 
     setStatus("กำลังค้นหา...");
-    stage.hidden = true;
+    if (keepPlaying) document.querySelector(".app")?.classList.add("is-searching");
+    else {
+      document.querySelector(".app")?.classList.remove("is-searching");
+      stage.hidden = true;
+    }
     const results = await searchVideos(query);
     renderResults(results);
     setStatus(results.length ? `พบ ${results.length} รายการ — กดคลิปเพื่อเล่น หรือ + เพื่อเข้าคิว` : "ไม่พบผลลัพธ์");
@@ -1379,6 +1434,7 @@ form.addEventListener("submit", async (event) => {
 resultsEl.addEventListener("click", async (event) => {
   const add = event.target.closest(".result-add");
   if (add) {
+    if (add.classList.contains("is-queued")) return;
     const item = lastResults.find((entry) => entry.videoId === add.dataset.videoId);
     if (!item) return;
     addToPlaylist(item);
@@ -1394,6 +1450,7 @@ resultsEl.addEventListener("click", async (event) => {
   let entry = playlist.find((row) => row.videoId === item.videoId);
   if (!entry) entry = addToPlaylist(item);
 
+  turnAutoPlayOn();
   loadBtn.disabled = true;
   try {
     await playQueueEntry(entry);
@@ -1524,8 +1581,13 @@ playlistListEl.addEventListener("click", (event) => {
   if (event.target.closest(".queue-grip")) return;
   const row = event.target.closest(".queue-item");
   if (!row) return;
+  if (event.target.closest(".queue-remove")) {
+    removeQueueItem(row.dataset.id);
+    return;
+  }
   const entry = playlist.find((item) => item.id === row.dataset.id);
   if (!entry) return;
+  turnAutoPlayOn();
   playQueueEntry(entry, { preserveQueue: true }).catch((error) => {
     setStatus(error.message || "โหลดวิดีโอไม่สำเร็จ", true);
   });
