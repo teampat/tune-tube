@@ -49,18 +49,11 @@ Build แล้ว push ทั้งสองสถาปัตยกรรม:
 docker compose build --push
 ```
 
-Reverse proxy (nginx / Caddy / Cloudflare) ต้องส่ง **ทั้งหน้าเว็บและ `/api`** ไปที่ container และอย่าตั้ง timeout สั้นเกินไป — ค้นหา/แปลงเสียงใช้เวลาหลายสิบวินาที
+บนเซิร์ฟเวอร์ reverse proxy คือ Traefik ที่ `/home/ubuntu/traefik` โดเมน `https://yt.teamteam.cloud` เข้า container พอร์ต 3000 ผ่าน network `proxy` พอร์ต `3002` ยังเปิดตรงไว้สำหรับตรวจบนเครื่อง Cloudflare ใช้ SSL mode Full (ไม่ใช่ Full strict) เพราะใบรับรอง origin เป็น self-signed
 
-```nginx
-location / {
-  proxy_pass http://127.0.0.1:3002;
-  proxy_http_version 1.1;
-  proxy_read_timeout 180s;
-  proxy_send_timeout 180s;
-}
-```
+ค้นหาและแปลงเสียงรอได้นานถึง `DOWNLOAD_TIMEOUT_MS` (ค่าเริ่มต้น 180 วินาที สูงสุด 600) Traefik ของบริการนี้รอ response header 620 วินาที
 
-ตรวจว่า API ถึงแอปแล้วด้วย `https://โดเมน/api/health` ควรได้ `{"ok":true,...}`
+ตรวจว่า API ถึงแอปแล้วด้วย `https://yt.teamteam.cloud/api/health` ควรได้ `{"ok":true,...}`
 
 ## ใช้งาน
 
